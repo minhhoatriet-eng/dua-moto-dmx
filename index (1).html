@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Đua Moto - Pháo Hoa</title>
+  <style>
+    body { font-family: Arial; text-align: center; background:#e6f2ff; }
+    canvas { border: 2px solid #333; margin-top: 10px; background:#87CEEB; }
+    input { margin: 5px; }
+    button { margin: 5px; padding: 6px 10px; }
+  </style>
+</head>
+<body>
+  <h2>🏍️ Đua Moto - DMX 🎆</h2>
+
+  <label>Số người tham gia: </label>
+  <input type="number" id="numPlayers" min="2" max="10" value="3">
+  <button onclick="setupRace()">Tạo người chơi</button>
+  <button onclick="randomNames()">🎲 Random tên</button>
+
+  <div id="nameInputs"></div>
+
+  <button onclick="startRace()">Bắt đầu</button>
+  <button onclick="resetRace()">Reset</button>
+
+  <canvas id="raceCanvas" width="900" height="420"></canvas>
+
+  <h3>Kết quả:</h3>
+  <ol id="result"></ol>
+
+<script>
+let players = [];
+let finished = [];
+let winCount = {};
+let fireworks = [];
+let showFireworks = false;
+
+let canvas = document.getElementById("raceCanvas");
+let ctx = canvas.getContext("2d");
+ctx.font = "14px Arial";
+
+let raceInterval;
+
+const sampleNames = ["A","B","C","D","E","F","G","H","I","J"];
+
+function setupRace() {
+  const num = parseInt(document.getElementById("numPlayers").value);
+  const container = document.getElementById("nameInputs");
+  container.innerHTML = "";
+
+  for (let i = 0; i < num; i++) {
+    const div = document.createElement("div");
+    div.innerHTML = `Tên người ${i+1}: <input id="name${i}" value="Người ${i+1}">`;
+    container.appendChild(div);
+  }
+}
+
+function randomNames() {
+  const num = parseInt(document.getElementById("numPlayers").value);
+  for (let i = 0; i < num; i++) {
+    const input = document.getElementById(`name${i}`);
+    if (input) {
+      input.value = sampleNames[Math.floor(Math.random() * sampleNames.length)] + (i+1);
+    }
+  }
+}
+
+function drawTrack() {
+  ctx.fillStyle = "#555";
+  ctx.fillRect(0, 40, canvas.width, canvas.height-80);
+
+  ctx.strokeStyle = "white";
+  ctx.setLineDash([10,10]);
+  for (let i = 1; i < 8; i++) {
+    ctx.beginPath();
+    ctx.moveTo(0, 40 + i*45);
+    ctx.lineTo(canvas.width, 40 + i*45);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  for (let i=0;i<20;i++){
+    ctx.fillStyle = i%2==0?"white":"black";
+    ctx.fillRect(820 + (i%2)*10, i*20, 10,20);
+  }
+}
+
+function drawMoto(x, y, frame, isWinner=false) {
+  const bounce = Math.sin(frame * 0.3) * 2;
+
+  ctx.fillStyle = "black";
+  ctx.beginPath();
+  ctx.arc(x-10, y+20 + bounce, 6, 0, Math.PI*2);
+  ctx.arc(x+15, y+20 + bounce, 6, 0, Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle = isWinner ? "gold" : "red";
+  ctx.fillRect(x-10, y+10 + bounce, 30, 8);
+
+  ctx.fillStyle = "white";
+  ctx.font = "10px Arial";
+  ctx.fillText("DMX", x-8, y+17 + bounce);
+
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 3;
+
+  ctx.beginPath();
+  ctx.arc(x+5, y + bounce, 6, 0, Math.PI*2);
+
+  ctx.moveTo(x+5, y+6 + bounce);
+  ctx.lineTo(x, y+15 + bounce);
+
+  ctx.moveTo(x+2, y+10 + bounce);
+  ctx.lineTo(x+10, y+12 + bounce);
+
+  ctx.stroke();
+  ctx.lineWidth = 1;
+}
+
+// 🎆 pháo hoa
+function createFirework() {
+  const x = Math.random() * canvas.width;
+  const y = Math.random() * 200;
+
+  for (let i = 0; i < 20; i++) {
+    fireworks.push({
+      x: x,
+      y: y,
+      dx: (Math.random() - 0.5) * 6,
+      dy: (Math.random() - 0.5) * 6,
+      life: 50
+    });
+  }
+}
+
+function drawFireworks() {
+  for (let f of fireworks) {
+    ctx.fillStyle = `hsl(${Math.random()*360},100%,50%)`;
+    ctx.fillRect(f.x, f.y, 3, 3);
+
+    f.x += f.dx;
+    f.y += f.dy;
+    f.life--;
+  }
+
+  fireworks = fireworks.filter(f => f.life > 0);
+}
+
+function startRace() {
+  players = [];
+  finished = [];
+  fireworks = [];
+  showFireworks = false;
+  document.getElementById("result").innerHTML = "";
+
+  const num = parseInt(document.getElementById("numPlayers").value);
+
+  for (let i = 0; i < num; i++) {
+    const input = document.getElementById(`name${i}`);
+    if (!input) {
+      alert("Bấm 'Tạo người chơi' trước!");
+      return;
+    }
+
+    const name = input.value || `Người ${i+1}`;
+
+    if (!winCount[name]) winCount[name] = 0;
+
+    players.push({ 
+      name: name, 
+      x: 30, 
+      y: 70 + i * 45, 
+      speed: Math.random() * 5 + 3,
+      frame: Math.random() * 10,
+      done: false 
+    });
+  }
+
+  clearInterval(raceInterval);
+  raceInterval = setInterval(updateRace, 30);
+}
+
+function updateRace() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  drawTrack();
+
+  for (let p of players) {
+    if (!p.done) {
+      if (Math.random() < 0.1) {
+        p.x += 25;
+      } else {
+        p.x += Math.random() * p.speed;
+      }
+
+      p.frame += 1;
+
+      if (p.x >= 820) {
+        p.done = true;
+        finished.push(p.name);
+
+        if (finished.length === 1) {
+          winCount[p.name]++;
+          showFireworks = true;
+        }
+
+        updateResult();
+      }
+    }
+
+    drawMoto(p.x, p.y, p.frame, finished[0] === p.name);
+    ctx.fillStyle = "black";
+    ctx.fillText(p.name, p.x - 15, p.y - 10);
+  }
+
+  // 🎆 vẽ pháo hoa
+  if (showFireworks) {
+    if (Math.random() < 0.3) createFirework();
+    drawFireworks();
+  }
+
+  if (finished.length === players.length && fireworks.length === 0) {
+    clearInterval(raceInterval);
+  }
+}
+
+function updateResult() {
+  const resultList = document.getElementById("result");
+  resultList.innerHTML = "";
+
+  finished.forEach((name, index) => {
+    const wins = winCount[name] || 0;
+    resultList.innerHTML += `<li>${index+1}. ${name} (🏆 ${wins})</li>`;
+  });
+}
+
+function resetRace() {
+  clearInterval(raceInterval);
+  players = [];
+  finished = [];
+  fireworks = [];
+  showFireworks = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  document.getElementById("result").innerHTML = "";
+}
+
+setupRace();
+</script>
+</body>
+</html>
